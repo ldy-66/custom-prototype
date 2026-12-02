@@ -20,7 +20,6 @@ const state = {
   orders: [],
   notificationOpen: false,
   notificationFilter: "全部",
-  notificationHandling: "全部",
   notificationSubFilter: "全部",
   notificationTypeFilter: "全部",
   selectedNotification: null,
@@ -111,14 +110,6 @@ notificationSubFilters.addEventListener("click", event => {
   renderNotifications();
 });
 
-notificationPopover.addEventListener("click", event => {
-  const filter = event.target.closest("[data-handling]");
-  if (!filter) return;
-  state.notificationHandling = filter.dataset.handling;
-  state.notificationPage = "list";
-  renderNotifications();
-});
-
 notificationList.addEventListener("click", event => {
   const item = event.target.closest("[data-message-id]");
   if (!item) return;
@@ -133,7 +124,7 @@ notificationList.addEventListener("click", event => {
 document.querySelector("#openFullNotifications").addEventListener("click", () => {
   state.notificationOpen = false;
   renderNotifications();
-  fullMessages.open(notificationSelection(), state.notificationHandling);
+  fullMessages.open(notificationSelection());
 });
 notificationDetail.addEventListener("click", event => {
   if (event.target.closest("[data-order-link]")) goToCustomOrder(notifications.find(row => row.id === state.selectedNotification));
@@ -550,13 +541,14 @@ function goToCustomOrder(item) {
 }
 
 function notificationMeta(message) {
-  if (message.category === "订单") {
-    const rows = ["订单层级", message.orderLevel, "资金账号", message.account, "母单号", message.parentOrder, "子单号", message.childOrder];
-    if (message.noticeKey === "order.childReject") rows.push("拒单环节", message.rejectStage);
-    if (message.rejectReason) rows.push("失败原因", message.rejectReason);
-    return rows;
+  const rows = [];
+  if (message.account) rows.push("资金账号", message.account);
+  if (message.order) rows.push("委托编号", message.order);
+  if (message.rejectReason) {
+    const label = message.noticeKey === "order.childReject" ? "拒单原因" : "失败原因";
+    rows.push(label, message.rejectReason);
   }
-  return ["资金账号", message.account, "相关订单", message.order];
+  return rows;
 }
 
 function renderNotifications() {
@@ -587,8 +579,6 @@ function renderNotifications() {
   document.querySelector("#notificationFooter").hidden = detailView;
   if (!detailView) state.notificationPage = "list";
 
-  notificationPopover.querySelector(".notice-handling")?.remove();
-  if (!detailView) notificationSubFilters.insertAdjacentHTML("afterend", MessageCenter.handlingButtons(state.notificationHandling));
   notificationTabs.innerHTML = filters.categories.map(category => {
     const count = category === "全部" ? available.length : available.filter(message => message.category === category).length;
     return `<button class="${filters.category === category ? "active" : ""}" data-filter="${category}" type="button">${category} ${count}</button>`;
@@ -598,7 +588,7 @@ function renderNotifications() {
     + (filters.typeOptions.length ? `<div class="notification-type-row" aria-label="消息类型">${MessageCenter.filterButtons(filters.typeOptions, filters.type, "data-type-filter", "")}</div>` : "");
   notificationPopover.classList.toggle("has-subfilters", filters.groupOptions.length > 0);
 
-  const rows = MessageCenter.list(available, filters, state.notificationHandling);
+  const rows = MessageCenter.list(available, filters);
   if (detailView) {
     const typeLabel = detail.group;
     const meta = notificationMeta(detail);

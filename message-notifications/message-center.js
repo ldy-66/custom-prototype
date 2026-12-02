@@ -2,7 +2,8 @@
   const handlingOptions = ["全部", "待处理", "无需处理"];
   const needsHandling = item => item.mode === "HighTouch"
     && item.orderRef?.[1] === "待确认" && item.canProcess !== false;
-  const handlingOf = item => needsHandling(item) ? "待处理" : "无需处理";
+  const isPending = item => item.handlingPending === true || needsHandling(item);
+  const handlingOf = item => isPending(item) ? "待处理" : "无需处理";
   const matchesHandling = (item, value) => value === "全部" || handlingOf(item) === value;
 
   function handlingButtons(value) {
@@ -20,8 +21,8 @@
       [11, "order.htCancel", "手工单撤单待确认", "收到需确认撤单的手工单。"],
       [12, "order.approval", "待审批订单", "收到待审批订单通知。"],
       [22, "risk.existing", "触发风控线", "账户指标已达到风控预警线。"],
-      [23, "order.cancel", "母单撤单", "子单改单期间收到母单撤单结果。"],
-      [24, "order.childReject", "子单拒单", "600000.SH 子单报送被拒。"],
+      [23, "order.cancel", "母单撤单", "收到委托撤单回报，请查看委托状态。"],
+      [24, "order.childReject", "子单拒单", "600000.SH 委托执行中收到拒单回报，请查看委托状态。"],
       [25, "order.execution", "单笔成交", "000001.SZ 收到一笔成交回报。"],
       [26, "risk.forcedCancel", "强制撤卖", "收到卖出方向的强制撤单回报。"],
       [27, "risk.forcedCancel", "强制撤买", "收到买入方向的强制撤单回报。"],
@@ -34,13 +35,15 @@
     ];
     const supported = new Map(NoticeChannels.messageTypes(side).map(type => [type.key, type]));
     return events.filter(([, key]) => supported.has(key)).map(([id, key, title, summary]) => {
-      const {category, group} = supported.get(key);
+      const {category, group, label} = supported.get(key);
+      const titleForSide = category === "订单" ? label : title;
       const details = {
         1: {account:"DEMO-04501", order:"DEMO-CANCEL-01", rejectReason:"委托状态已变化"},
-        24: {account:"DEMO-04502", order:"C-ORD-DEMO-02", parentOrder:"P-ORD-DEMO-02",
-          childOrder:"C-ORD-DEMO-02", rejectStage:"柜台报送", rejectReason:"申报数量不符合要求"},
+        23: {account:"DEMO-04502", order:"DEMO-ORDER-01"},
+        24: {account:"DEMO-04502", order:"DEMO-ORDER-02", rejectReason:"申报数量不符合要求"},
       };
-      return {id, noticeKey:key, category, group, event:title, title, summary, body:summary,
+      return {id, noticeKey:key, category, group, event:titleForSide, title:titleForSide, sourceTitle:title,
+        summary, body:summary, handlingPending:id === 10 || id === 11,
         time:"09:" + String(60 - id).padStart(2, "0"), unread:[1, 22, 24, 28].includes(id),
         icon:"i", level:"info", orderLevel:["母单","子单"].includes(group) ? group : "—", ...details[id]};
     });
@@ -99,11 +102,12 @@
     win.setAttribute("role","dialog");
     win.setAttribute("aria-label","全部消息");
     document.body.append(win);
+    const showHandling = channels.side === "Trader";
     const emptyQuery = () => ({date:"", keyword:""});
     let current, query, selected, handling;
-    const labels = {全部:"标题 / 内容", 订单:"账号 / 订单号 / 标的 / 内容", 风控:"账号 / 标题 / 内容", 融券:"标题 / 内容"};
+    const labels = {全部:"标题 / 内容", 订单:showHandling ? "账号 / 订单号 / 标的 / 内容" : "账号 / 委托编号 / 标的 / 内容", 风控:"账号 / 标题 / 内容", 融券:"标题 / 内容"};
     const searchable = item => [item.title, item.summary, item.body, item.rejectReason, item.account,
-      item.order, item.parentOrder, item.childOrder, item.symbol, item.orderRef?.[5]];
+      item.order, item.symbol, item.orderRef?.[5], ...(showHandling ? [item.parentOrder, item.childOrder] : [])];
     function result() {
       return list(visibleRows(rows, channels), current, handling).filter(item =>
         (!query.date || dated(item) === query.date)
@@ -121,14 +125,14 @@
     }
     function table(items) {
       return `<div class="notice-table-wrap"><table class="notice-table">
-        <thead><tr><th>时间</th><th>分类</th><th>栏目</th><th>标题</th><th>处理状态</th><th>内容</th><th>操作</th></tr></thead>
+        <thead><tr><th>时间</th><th>分类</th><th>栏目</th><th>标题</th>${showHandling ? "<th>处理状态</th>" : ""}<th>内容</th><th>操作</th></tr></thead>
         <tbody>${items.length ? items.map((item,i) => `<tr>
           <td>${escape(dated(item))} ${escape(item.time)}</td>
           <td>${escape(item.category)}</td><td>${escape(item.group)}</td><td>${escape(item.title)}</td>
-          <td><span class="notice-state ${needsHandling(item) ? "is-pending" : ""}">${handlingOf(item)}</span></td>
+          ${showHandling ? `<td><span class="notice-state ${isPending(item) ? "is-pending" : ""}">${handlingOf(item)}</span></td>` : ""}
           <td class="notice-reason-cell">${escape(item.rejectReason || item.summary)}</td>
           <td><button type="button" data-detail-row="${i}">查看详情</button> ${action(item,i)}</td></tr>`).join("")
-          : '<tr><td class="notice-empty" colspan="7">暂无符合条件的消息</td></tr>'}</tbody></table></div>
+          : `<tr><td class="notice-empty" colspan="${showHandling ? 7 : 6}">暂无符合条件的消息</td></tr>`}</tbody></table></div>
         <div class="notice-count">共 ${items.length} 条</div>`;
     }
     function render() {
@@ -144,7 +148,7 @@
           <div class="notice-title"><h2>${category}消息</h2><button type="button" data-read>全部已读</button></div>
           ${groupOptions.length ? `<div class="notice-tabs" aria-label="栏目">${filterButtons(groupOptions, group, "data-sub", "")}</div>` : ""}
           ${typeOptions.length ? `<div class="notification-subfilters notice-type-filters" aria-label="消息类型">${filterButtons(typeOptions, type, "data-type", "notification-subfilter")}</div>` : ""}
-          ${handlingButtons(handling)}
+          ${showHandling ? handlingButtons(handling) : ""}
           <form class="notice-query"><input type="date" name="date" aria-label="消息日期" value="${escape(query.date)}">
           <input name="keyword" aria-label="关键词" placeholder="${labels[category]}" value="${escape(query.keyword)}">
           <button type="submit">查询</button><button type="button" data-reset>重置</button>
@@ -200,5 +204,5 @@
       query = emptyQuery(); selected = null; handling = nextHandling; win.hidden = false; render();
     }, refresh:render, close};
   }
-  window.MessageCenter = {selection,filterButtons,visibleRows,list,create,needsHandling,handlingButtons,examples};
+  window.MessageCenter = {selection,filterButtons,visibleRows,list,create,needsHandling,isPending,handlingButtons,examples};
 })();

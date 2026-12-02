@@ -10,25 +10,30 @@
     Custom: ["单笔成交","未完全委托","撤单失败"],
   };
 
-  const messageCatalog = [
-    ["订单", [
+  const orderGroups = {
+    Custom: [["委托结果", [
+      ["撤单失败", "order.cancelFailure"],
+      ["委托确认失败", "order.confirmFailure"],
+      ["未完全委托", "order.partial"],
+      ["委托撤单", "order.cancel"],
+      ["委托执行拒单", "order.childReject"],
+      ["单笔成交", "order.execution"],
+    ]]],
+    Trader: [
       ["母单", [
-        ["HT下单待确认", "order.htPending", "Trader"],
-        ["HT改单待确认", "order.htAmend", "Trader"],
-        ["母单撤单", "order.cancel", "Custom"],
-        ["单笔成交", "order.execution", "Custom"],
+        ["HT下单待确认", "order.htPending"],
+        ["HT改单待确认", "order.htAmend"],
       ]],
-      ["子单", [
-        ["手工单撤单待确认", "order.htCancel", "Trader"],
-        ["子单拒单", "order.childReject", "Custom"],
-      ]],
+      ["子单", [["手工单撤单待确认", "order.htCancel"]]],
       ["订单结果", [
         ["撤单失败", "order.cancelFailure"],
         ["HT确认失败", "order.confirmFailure"],
         ["未完全委托", "order.partial"],
       ]],
-      ["审批", [["待审批订单", "order.approval", "Trader"]]],
-    ]],
+      ["审批", [["待审批订单", "order.approval"]]],
+    ],
+  };
+  const sharedMessageCatalog = [
     ["风控", [
       ["触发风控线", [["触发风控线", "risk.existing"]]],
       ["强制撤单", [["强制撤单", "risk.forcedCancel"]]],
@@ -48,7 +53,8 @@
   }
 
   function messageGroups(side, includeLending = lendingEnabled(side)) {
-    const catalog = includeLending ? messageCatalog : messageCatalog.filter(([category]) => category !== "融券");
+    const availableGroups = [["订单", orderGroups[side]], ...sharedMessageCatalog];
+    const catalog = includeLending ? availableGroups : availableGroups.filter(([category]) => category !== "融券");
     return catalog.map(([category, groups]) => ({
       label: category,
       groups: groups.map(([group, entries]) => ({
@@ -64,10 +70,10 @@
   }
 
   const popupGroups = {
-    Trader: [["母单",["HT订单确认","HT改单确认","单笔成交"]],["子单",["手工单确认撤单","子单拒单"]],
+    Trader: [["母单",["HT订单确认","HT改单确认"]],["子单",["手工单确认撤单"]],
       ["订单结果",["未完全委托","撤单失败"]],["手工成交校验",["手工单成交价格校验"]],
       ["审批",["待审批订单"]],["风控",["触发风控线"]]],
-    Custom: [["母单",["单笔成交"]],["订单结果",["未完全委托","撤单失败"]]],
+    Custom: [["委托结果",["单笔成交","未完全委托","撤单失败"]]],
   };
 
   const soundDefaults = { orderSuccess: "默认提示音", orderExecution: "清脆提示音" };
@@ -107,7 +113,7 @@
         frame = document.createElement("iframe");
         frame.title = "系统设置";
         const lending = lendingEnabled(side) ? "on" : "off";
-        frame.src = "prototypes/system-settings-notifications.html?embedded&lending=" + lending;
+        frame.src = "prototypes/system-settings-notifications.html?embedded&v=3&lending=" + lending;
         frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:9";
         frame.addEventListener("load", () => {
           frame.contentWindow.postMessage({type: "notice-settings-load", payload: current}, location.origin);
@@ -176,7 +182,7 @@
   };
 
   function bindSamples(channels, rows, refresh) {
-    const examples = new Map(rows.map(item => [item.title, item]));
+    const examples = new Map(rows.flatMap(item => [[item.title, item], [item.sourceTitle ?? item.title, item]]));
     window.addEventListener("message", event => {
       if (event.origin !== location.origin || window.parent === window || event.source !== window.parent || event.data?.type !== "oms-notice-sample") return;
       const original = examples.get(event.data.title);

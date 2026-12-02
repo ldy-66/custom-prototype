@@ -36,7 +36,7 @@
     </form>
   </dialog>
   <div class="toast" id="toast" role="status"></div>
-  <script src="../notification-channels.js?v=2"></script>
+  <script src="../notification-channels.js?v=3"></script>
   <script>
     const side=document.body.dataset.side;
     const sections=[{id:"page",name:"页面设置"},{id:"notification",name:"消息通知"},{id:"dialogs",name:"弹框设置"},{id:"sounds",name:"声音设置"}];
@@ -124,11 +124,9 @@
     function renderDialogs() {
       const total = group("弹框设置", toggleRow("弹框总开关", "dialogs.enabled"));
       const panels = NoticeChannels.popupGroups[side].map(([title, names]) => group(title, names.map(name => {
-        const pending = side === "Trader" && ["单笔成交","子单拒单"].includes(name);
         const fixed = side === "Trader" && ["手工单成交价格校验","待审批订单"].includes(name);
-        if (pending || fixed) {
-          const badge = pending ? "待接入" : "沿用原提示";
-          return `<div class="setting-row"><div class="setting-name">${name}</div><div>${badge}</div><div></div></div>`;
+        if (fixed) {
+          return `<div class="setting-row"><div class="setting-name">${name}</div><div>沿用原提示</div><div></div></div>`;
         }
         const index = dialogEvents[side].indexOf(name);
         return toggleRow(name, "dialogs.items.event" + index, "", !draft.dialogs.enabled);
