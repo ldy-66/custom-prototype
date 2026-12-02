@@ -40,8 +40,16 @@
     ]],
   ];
 
-  function messageGroups(side) {
-    return messageCatalog.map(([category, groups]) => ({
+  function lendingEnabled(side) {
+    const override = new URLSearchParams(location.search).get("lending");
+    if (override === "on") return true;
+    if (override === "off") return false;
+    return side === "Trader";
+  }
+
+  function messageGroups(side, includeLending = lendingEnabled(side)) {
+    const catalog = includeLending ? messageCatalog : messageCatalog.filter(([category]) => category !== "融券");
+    return catalog.map(([category, groups]) => ({
       label: category,
       groups: groups.map(([group, entries]) => ({
         label: group,
@@ -51,8 +59,8 @@
     }));
   }
 
-  function messageTypes(side) {
-    return messageGroups(side).flatMap(category => category.groups.flatMap(group => group.types));
+  function messageTypes(side, includeLending) {
+    return messageGroups(side, includeLending).flatMap(category => category.groups.flatMap(group => group.types));
   }
 
   const popupGroups = {
@@ -68,7 +76,7 @@
   function withMessageDefaults(settings, side) {
     const channel = settings.notification;
     const notification = {enabled: channel?.enabled !== false};
-    for (const {key} of messageTypes(side)) {
+    for (const {key} of messageTypes(side, true)) {
       const [group, event] = key.split(".");
       notification[group] ??= {};
       notification[group][event] = eventSetting(channel, key) !== false;
@@ -98,7 +106,8 @@
       if (!frame || !frame.isConnected) {
         frame = document.createElement("iframe");
         frame.title = "系统设置";
-        frame.src = "prototypes/system-settings-notifications.html?embedded";
+        const lending = lendingEnabled(side) ? "on" : "off";
+        frame.src = "prototypes/system-settings-notifications.html?embedded&lending=" + lending;
         frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:9";
         frame.addEventListener("load", () => {
           frame.contentWindow.postMessage({type: "notice-settings-load", payload: current}, location.origin);
