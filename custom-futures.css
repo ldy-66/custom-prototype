@@ -121,3 +121,5 @@
 
 .cf-market-tabs[hidden] { display:none; }
 .cf-ticket .ticket-preset { margin-left:79px; }
+
+.cf-offsets.count-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }

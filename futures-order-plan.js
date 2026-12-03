@@ -58,11 +58,11 @@ const FuturesExecution = (() => {
   const parents = () => read().parents;
   const children = id => read().executions.filter(row => row.parentId === id);
   const orders = origin => read().executions.filter(row => !row.parentId && row.origin === origin).reverse();
-  function create(order) {
+  function createParents(orders) {
     return update(state => {
-      const parent = { ...order, id: newId("HT"), status: "待确认", remaining: order.qty };
-      state.parents.unshift(parent);
-      return parent;
+      const parents = orders.map(order => ({ ...order, id: newId("HT"), status: "待确认", remaining: order.qty }));
+      state.parents.unshift(...parents);
+      return parents;
     });
   }
   function cancelParent(id) {
@@ -97,16 +97,16 @@ const FuturesExecution = (() => {
       availableToday: today - frozenToday, availableYesterday: yesterday - frozenYesterday };
   }
   function allocations(rows, position, split) {
-    let todayLeft = position.availableToday;
+    let yesterdayLeft = position.availableYesterday;
     return rows.map(row => {
       let today = 0;
       let yesterday = 0;
       if (row.offset === "today") today = row.qty;
       if (row.offset === "close") {
-        today = split ? 0 : Math.min(row.qty, todayLeft);
-        yesterday = row.qty - today;
+        yesterday = split ? row.qty : Math.min(row.qty, yesterdayLeft);
+        today = row.qty - yesterday;
       }
-      todayLeft -= today;
+      yesterdayLeft -= yesterday;
       return { key: position.key, today, yesterday };
     });
   }
@@ -145,5 +145,5 @@ const FuturesExecution = (() => {
       if (row) row.status = "已撤";
     });
   }
-  return { key, parents, children, orders, create, cancelParent, usage, clientKey, hedgePosition, rejection, record, release };
+  return { key, parents, children, orders, createParents, cancelParent, usage, clientKey, hedgePosition, rejection, record, release };
 })();
