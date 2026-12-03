@@ -263,7 +263,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   z-index: 160;
   top: var(--notice-top);
   right: 12px;
-  width: min(420px, calc(100vw - 24px));
+  width: min(400px, calc(100vw - 24px));
   max-height: calc(100dvh - var(--notice-top) - 12px);
   display: flex;
   flex-direction: column;
@@ -272,7 +272,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 }
 body:has(.notification-popover:not([hidden]), .notice-window:not([hidden])) .notice-corner { visibility: hidden; }
 .business-notice-stack, .business-notice-cards { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
-.business-notice-cards { overflow-y: auto; overscroll-behavior: contain; padding: 0 1px 4px; pointer-events: auto; }
+.business-notice-cards { overflow-y: auto; overscroll-behavior: contain; padding: 0 0 4px; pointer-events: auto; }
 .business-notice-cards:empty { display: none; }
 .business-notice-popup {
   position: relative;
@@ -292,8 +292,7 @@ body:has(.notification-popover:not([hidden]), .notice-window:not([hidden])) .not
   line-height: 1.37;
 }
 .business-notice-popup[data-tone="error"] { background: #c71220; }
-.business-notice-popup[data-tone="warning"] { background: #795006; }
-.business-notice-popup[data-tone="success"] { background: #1c6a42; }
+.business-notice-popup[data-tone="warning"] { background: #a34b00; }
 .business-notice-icon {
   width: 24px;
   height: 24px;

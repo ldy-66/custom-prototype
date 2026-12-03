@@ -93,6 +93,7 @@
   function connect(side, workspace) {
     const supported = new Set(messageTypes(side).map(type => type.key));
     let current = load(side);
+    applyPopupSettings(current?.settings?.dialogs);
     let frame;
     const settings = () => current?.settings;
     window.addEventListener("message", event => {
@@ -101,6 +102,7 @@
         const payload = event.data.payload;
         save(side, payload);
         current = payload;
+        applyPopupSettings(payload.settings?.dialogs);
         window.dispatchEvent(new Event("notice-settings-changed"));
         event.source.postMessage({type: "notice-settings-result", ok: true}, location.origin);
       } catch {
@@ -113,7 +115,7 @@
         frame = document.createElement("iframe");
         frame.title = "系统设置";
         const lending = lendingEnabled(side) ? "on" : "off";
-        frame.src = "prototypes/system-settings-notifications.html?embedded&v=3&lending=" + lending;
+        frame.src = "prototypes/system-settings-notifications.html?embedded&v=5&lending=" + lending;
         frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:9";
         frame.addEventListener("load", () => {
           frame.contentWindow.postMessage({type: "notice-settings-load", payload: current}, location.origin);
@@ -171,14 +173,14 @@
   }
 
   const popupExamples = {
-    1: {dialog:"撤单失败"},
-    3: {dialog:"未完全委托"},
-    9: {dialog:"HT订单确认"},
-    10: {dialog:"HT改单确认"},
-    11: {dialog:"手工单确认撤单"},
-    22: {dialog:"触发风控线"},
-    24: {dialog:"子单拒单"},
-    25: {dialog:"单笔成交", sound:"orderExecution"},
+    1: {dialog:"撤单失败", level:"Error"},
+    3: {dialog:"未完全委托", level:"Warning"},
+    9: {dialog:"HT订单确认", level:"Info"},
+    10: {dialog:"HT改单确认", level:"Info"},
+    11: {dialog:"手工单确认撤单", level:"Info"},
+    22: {dialog:"触发风控线", level:"Warning"},
+    24: {dialog:"子单拒单", level:"Error"},
+    25: {dialog:"单笔成交", level:"Info", sound:"orderExecution"},
   };
 
   function bindSamples(channels, rows, refresh, actionForMessage) {
@@ -190,7 +192,7 @@
         const example = index === 3 && id === 1
           ? {...item, order: "DEMO-CANCEL-02", rejectReason: "委托已成交，当前没有可撤数量。"}
           : item;
-        showPopup(example, {action: actionForMessage?.(example), autoDismiss: false});
+        showPopup(example, {level: popupExamples[id].level, action: actionForMessage?.(example), autoDismiss: false});
       });
     }
     const examples = new Map(rows.flatMap(item => [[item.title, item], [item.sourceTitle ?? item.title, item]]));
@@ -203,7 +205,7 @@
         time:new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})};
       channels.dispatch({...popupExamples[original.id], message:item.noticeKey,
         addMessage: () => rows.unshift(item),
-        showDialog: () => showPopup(item, {action: actionForMessage?.(item)}),
+        showDialog: () => showPopup(item, {level: popupExamples[original.id]?.level, action: actionForMessage?.(item)}),
       });
       refresh();
     });
@@ -215,21 +217,48 @@
     return lastMessageId;
   }
 
-  const maxVisiblePopups = 3;
-  const popupLifetime = 6500;
+  const defaultPopupLimit = 3;
+  const popupLifetime = 5000;
   const popupQueue = [];
-  const popupTones = {
-    "order.cancelFailure": ["error", "!"],
-    "order.childReject": ["error", "!"],
-    "order.partial": ["warning", "!"],
-    "risk.existing": ["warning", "!"],
-    "order.execution": ["success", "✓"],
+  const visiblePopups = [];
+  const popupThemes = {
+    Error: ["error", "!"],
+    Warning: ["warning", "!"],
+    Info: ["info", "i"],
   };
+  let popupLimit = defaultPopupLimit;
+  let popupsEnabled = true;
   let popupCards, popupCounter;
 
+  function popupDisplayLimit(dialogs) {
+    const count = dialogs?.MaxNotificationCount;
+    return Number.isSafeInteger(count) && count > 0 ? count : defaultPopupLimit;
+  }
+
+  function removePopup(entry) {
+    entry.pauseTimer();
+    entry.card.remove();
+  }
+
+  function applyPopupSettings(dialogs) {
+    popupLimit = popupDisplayLimit(dialogs);
+    popupsEnabled = dialogs?.enabled !== false;
+    if (!popupCards) return;
+    if (popupsEnabled) {
+      const excess = visiblePopups.splice(popupLimit);
+      excess.forEach(removePopup);
+      popupQueue.unshift(...excess);
+    } else {
+      visiblePopups.splice(0).forEach(removePopup);
+      popupQueue.length = 0;
+    }
+    showWaitingPopups();
+  }
+
   function showWaitingPopups() {
-    while (popupCards.childElementCount < maxVisiblePopups && popupQueue.length) {
+    while (visiblePopups.length < popupLimit && popupQueue.length) {
       const next = popupQueue.shift();
+      visiblePopups.push(next);
       popupCards.append(next.card);
       next.startTimer();
     }
@@ -237,7 +266,8 @@
     popupCounter.textContent = popupQueue.length ? `还有 ${popupQueue.length} 条提醒` : "";
   }
 
-  function showPopup(item, {action, autoDismiss = true} = {}) {
+  function showPopup(item, {level, action, autoDismiss = true} = {}) {
+    if (!popupsEnabled || !Object.hasOwn(popupThemes, level)) return;
     if (!popupCards) {
       const stack = document.createElement("div");
       stack.className = "business-notice-stack";
@@ -250,7 +280,7 @@
       document.querySelector(".notice-corner").append(stack);
     }
 
-    const [tone, symbol] = popupTones[item.noticeKey] ?? ["info", "i"];
+    const [tone, symbol] = popupThemes[level];
     const card = document.createElement("aside");
     card.className = "business-notice-popup";
     card.dataset.tone = tone;
@@ -276,21 +306,30 @@
     copy.append(heading, detail);
 
     let timer;
-    function stopTimer() { clearTimeout(timer); }
+    let startedAt;
+    let remaining = popupLifetime;
+    const entry = {card, startTimer, pauseTimer};
+    function pauseTimer() {
+      if (timer === undefined) return;
+      clearTimeout(timer);
+      timer = undefined;
+      remaining = Math.max(0, remaining - (performance.now() - startedAt));
+    }
     function dismiss() {
-      stopTimer();
-      card.remove();
+      const index = visiblePopups.indexOf(entry);
+      if (index === -1) return;
+      visiblePopups.splice(index, 1);
+      removePopup(entry);
       showWaitingPopups();
     }
     function startTimer() {
-      stopTimer();
-      if (autoDismiss && !card.matches(":hover, :focus-within")) {
-        timer = setTimeout(dismiss, popupLifetime);
-      }
+      if (!autoDismiss || timer !== undefined || !card.isConnected || card.matches(":hover, :focus-within")) return;
+      startedAt = performance.now();
+      timer = setTimeout(dismiss, remaining);
     }
-    card.addEventListener("pointerenter", stopTimer);
+    card.addEventListener("pointerenter", pauseTimer);
     card.addEventListener("pointerleave", startTimer);
-    card.addEventListener("focusin", stopTimer);
+    card.addEventListener("focusin", pauseTimer);
     card.addEventListener("focusout", () => queueMicrotask(startTimer));
 
     if (action) {
@@ -313,9 +352,9 @@
     close.addEventListener("click", dismiss);
     card.append(icon, copy, close);
 
-    popupQueue.push({card, startTimer});
+    popupQueue.push(entry);
     showWaitingPopups();
   }
 
-  window.NoticeChannels = {connect, load, save, bindSamples, showPopup, withMessageDefaults, messageGroups, messageTypes, nextMessageId, popupGroups, dialogEvents};
+  window.NoticeChannels = {connect, load, save, bindSamples, showPopup, withMessageDefaults, messageGroups, messageTypes, nextMessageId, popupGroups, dialogEvents, popupDisplayLimit};
 })();
