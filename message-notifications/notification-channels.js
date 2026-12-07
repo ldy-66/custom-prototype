@@ -1,5 +1,5 @@
 (() => {
-  const dockPreview = new URLSearchParams(location.search).get("preview") === "notice-strip";
+  const preview = new URLSearchParams(location.search).get("preview");
   const key = side => "oms.notice.settings." + side;
   const load = side => {
     try { return JSON.parse(localStorage.getItem(key(side))); }
@@ -185,8 +185,8 @@
   };
 
   function bindSamples(channels, rows, refresh, actionForMessage) {
-    if (dockPreview) mountNoticeDock(channels, rows, refresh, actionForMessage);
-    if (new URLSearchParams(location.search).get("preview") === "popups") {
+    if (["top-right", "notice-strip"].includes(preview)) mountPlayback(channels, rows, refresh, actionForMessage);
+    if (preview === "popups") {
       const ids = channels.side === "Custom" ? [1, 3, 25, 1] : [1, 9, 22, 3];
       ids.forEach((id, index) => {
         const item = rows.find(row => row.id === id);
@@ -194,7 +194,7 @@
         const example = index === 3 && id === 1
           ? {...item, order: "DEMO-CANCEL-02", rejectReason: "委托已成交，当前没有可撤数量。"}
           : item;
-        showPopup(example, {level: popupExamples[id].level, action: actionForMessage?.(example), autoDismiss: false});
+        showPopup(example, {level: popupExamples[id].level, action: actionForMessage?.(example)});
       });
     }
     const examples = new Map(rows.flatMap(item => [[item.title, item], [item.sourceTitle ?? item.title, item]]));
@@ -214,28 +214,13 @@
   }
 
 
-  function mountNoticeDock(channels, rows, refresh, actionForMessage) {
-    const shell = document.querySelector(".app-shell, .desktop-shell");
-    const dock = document.createElement("section");
-    dock.className = "business-notice-dock";
-    dock.setAttribute("aria-label", "业务提醒");
-    const idle = document.createElement("div");
-    idle.className = "notice-dock-idle";
-    const emptyText = document.createElement("span");
-    emptyText.textContent = "暂无业务提醒";
-    idle.append(emptyText);
-    const pending = document.getElementById("pendingTaskReminder");
-    if (pending) idle.append(pending);
-
-    const content = document.createElement("div");
-    content.className = "notice-dock-content";
-    content.append(idle, mountPopups());
-
+  function mountPlayback(channels, rows, refresh, actionForMessage) {
     const play = document.createElement("button");
     play.type = "button";
-    play.className = "notice-dock-play";
-    const ids = channels.side === "Trader" ? [1, 9, 22, 26, 30, 3] : [1, 25, 26, 3, 24, 27];
-    const samples = ids.map(id => rows.find(item => item.id === id)).filter(Boolean);
+    play.className = "notice-preview-play";
+    const watchlist = {category: "自选", title: "已加入自选组", summary: "000001.SZ 已加入自选组。"};
+    const ids = channels.side === "Trader" ? [1, 9, null, 22, 30, 3] : [1, 25, null, 26, 3, 24];
+    const samples = ids.map(id => id === null ? watchlist : rows.find(item => item.id === id)).filter(Boolean);
     const levels = {24: "Error", 26: "Warning", 27: "Warning", 30: "Warning"};
     let nextSample = 0;
     let playbackTimer;
@@ -249,7 +234,7 @@
     function sendSample() {
       const sample = samples[nextSample++];
       const now = new Date();
-      const level = levels[sample.id] ?? popupExamples[sample.id]?.level;
+      const level = levels[sample.id] ?? popupExamples[sample.id]?.level ?? "Info";
       const item = {
         ...sample,
         id: nextMessageId(),
@@ -262,7 +247,8 @@
         rows.unshift(item);
         refresh();
       }
-      showPopup(item, {level, action: actionForMessage?.(item)});
+      if (sample === watchlist) showLocalPopup(sample, 2300);
+      else showPopup(item, {level, action: actionForMessage?.(item)});
       if (nextSample < samples.length) playbackTimer = setTimeout(sendSample, 420);
       else stop();
     }
@@ -284,22 +270,7 @@
     }
     updatePlaybackState();
     window.addEventListener("notice-settings-changed", updatePlaybackState);
-    const controls = document.createElement("div");
-    controls.className = "notice-dock-controls";
-    controls.append(play, popupCounter);
-    dock.append(controls, content);
-    shell.classList.add("has-notice-dock");
-    shell.append(dock);
-
-    function updateCapacity() {
-      const style = getComputedStyle(dock);
-      const width = parseFloat(style.getPropertyValue("--notice-card-width"));
-      const gap = parseFloat(style.getPropertyValue("--notice-card-gap"));
-      dockCapacity = Math.max(1, Math.floor((content.clientWidth + gap) / (width + gap)));
-      applyPopupSettings(channels.settings()?.dialogs);
-    }
-    updateCapacity();
-    new ResizeObserver(updateCapacity).observe(content);
+    document.querySelector(".notification-center").prepend(play);
   }
 
   let lastMessageId = 0;
@@ -317,7 +288,8 @@
     Warning: ["warning", "!"],
     Info: ["info", "i"],
   };
-  let dockCapacity = Infinity;
+  const noticePanels = ".notification-popover:not([hidden]), .notice-window:not([hidden])";
+  let noticePanelOpen = false;
   let popupLimit = defaultPopupLimit;
   let popupsEnabled = true;
   let popupCards, popupCounter;
@@ -333,7 +305,7 @@
   }
 
   function applyPopupSettings(dialogs) {
-    popupLimit = Math.min(popupDisplayLimit(dialogs), dockCapacity);
+    popupLimit = Math.min(popupDisplayLimit(dialogs), defaultPopupLimit);
     popupsEnabled = dialogs?.enabled !== false;
     if (!popupCards) return;
     if (popupsEnabled) {
@@ -341,14 +313,18 @@
       excess.forEach(removePopup);
       popupQueue.unshift(...excess);
     } else {
-      visiblePopups.splice(0).forEach(removePopup);
-      popupQueue.length = 0;
+      for (const entry of visiblePopups.filter(entry => !entry.local)) {
+        visiblePopups.splice(visiblePopups.indexOf(entry), 1);
+        removePopup(entry);
+      }
+      const localQueue = popupQueue.filter(entry => entry.local);
+      popupQueue.splice(0, popupQueue.length, ...localQueue);
     }
     showWaitingPopups();
   }
 
   function showWaitingPopups() {
-    while (visiblePopups.length < popupLimit && popupQueue.length) {
+    while (!noticePanelOpen && visiblePopups.length < popupLimit && popupQueue.length) {
       const next = popupQueue.shift();
       visiblePopups.push(next);
       popupCards.append(next.card);
@@ -367,11 +343,26 @@
     popupCounter.className = "business-notice-counter";
     popupCounter.setAttribute("role", "status");
     stack.append(popupCards, popupCounter);
+    noticePanelOpen = Boolean(document.querySelector(noticePanels));
+    new MutationObserver(() => {
+      const open = Boolean(document.querySelector(noticePanels));
+      if (open === noticePanelOpen) return;
+      noticePanelOpen = open;
+      if (open) visiblePopups.forEach(entry => entry.pauseTimer());
+      else {
+        visiblePopups.forEach(entry => entry.startTimer());
+        showWaitingPopups();
+      }
+    }).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"]});
     return stack;
   }
 
-  function showPopup(item, {level, action, autoDismiss = true} = {}) {
-    if (!popupsEnabled || !Object.hasOwn(popupThemes, level)) return;
+  function showLocalPopup(item, lifetime) {
+    showPopup(item, {level: "Info", local: true, lifetime});
+  }
+
+  function showPopup(item, {level, action, local = false, lifetime = popupLifetime} = {}) {
+    if ((!local && !popupsEnabled) || !Object.hasOwn(popupThemes, level)) return;
     if (!popupCards) document.querySelector(".notice-corner").append(mountPopups());
 
     const [tone, symbol] = popupThemes[level];
@@ -397,7 +388,7 @@
     const message = document.createElement("div");
     message.textContent = item.rejectReason ? `拒绝原因：${item.rejectReason}` : item.summary;
     detail.append(message);
-    if (dockPreview && item.category) {
+    if (item.category) {
       const category = document.createElement("span");
       category.className = "business-notice-category";
       category.textContent = item.category;
@@ -408,8 +399,8 @@
 
     let timer;
     let startedAt;
-    let remaining = popupLifetime;
-    const entry = {card, startTimer, pauseTimer};
+    let remaining = lifetime;
+    const entry = {card, local, startTimer, pauseTimer};
     function pauseTimer() {
       if (timer === undefined) return;
       clearTimeout(timer);
@@ -424,7 +415,7 @@
       showWaitingPopups();
     }
     function startTimer() {
-      if (!autoDismiss || timer !== undefined || !card.isConnected || card.matches(":hover, :focus-within")) return;
+      if (noticePanelOpen || timer !== undefined || !card.isConnected || card.matches(":hover, :focus-within")) return;
       startedAt = performance.now();
       timer = setTimeout(dismiss, remaining);
     }
@@ -457,5 +448,5 @@
     showWaitingPopups();
   }
 
-  window.NoticeChannels = {connect, load, save, bindSamples, showPopup, withMessageDefaults, messageGroups, messageTypes, nextMessageId, popupGroups, dialogEvents, popupDisplayLimit};
+  window.NoticeChannels = {connect, load, save, bindSamples, showPopup, showLocalPopup, withMessageDefaults, messageGroups, messageTypes, nextMessageId, popupGroups, dialogEvents, popupDisplayLimit};
 })();

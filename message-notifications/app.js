@@ -46,7 +46,6 @@ const submitOrder = document.querySelector("#submitOrder");
 const orderRows = document.querySelector("#orderRows");
 const allCount = document.querySelector("#allCount");
 const pendingCount = document.querySelector("#pendingCount");
-const toast = document.querySelector("#toast");
 const noticeChannels = NoticeChannels.connect("Custom", document.querySelector(".workspace"));
 const loginPreview = document.querySelector("#loginPreview");
 document.querySelector("#loginPreviewButton").addEventListener("click", () => {
@@ -610,12 +609,8 @@ function renderNotifications() {
   }
 }
 
-let toastTimer;
 function notify(message) {
-  clearTimeout(toastTimer);
-  toast.textContent = message;
-  toast.classList.add("show");
-  toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
+  NoticeChannels.showLocalPopup({title:"操作提示", summary:message}, 1800);
 }
 
 updateEstimate();
