@@ -1,5 +1,5 @@
 (() => {
-  const stripPreview = new URLSearchParams(location.search).get("preview") === "notice-strip";
+  const dockPreview = new URLSearchParams(location.search).get("preview") === "notice-strip";
   const key = side => "oms.notice.settings." + side;
   const load = side => {
     try { return JSON.parse(localStorage.getItem(key(side))); }
@@ -185,7 +185,7 @@
   };
 
   function bindSamples(channels, rows, refresh, actionForMessage) {
-    if (stripPreview) mountNoticeStrip(channels, rows, refresh, actionForMessage);
+    if (dockPreview) mountNoticeDock(channels, rows, refresh, actionForMessage);
     if (new URLSearchParams(location.search).get("preview") === "popups") {
       const ids = channels.side === "Custom" ? [1, 3, 25, 1] : [1, 9, 22, 3];
       ids.forEach((id, index) => {
@@ -214,13 +214,13 @@
   }
 
 
-  function mountNoticeStrip(channels, rows, refresh, actionForMessage) {
+  function mountNoticeDock(channels, rows, refresh, actionForMessage) {
     const shell = document.querySelector(".app-shell, .desktop-shell");
-    const strip = document.createElement("section");
-    strip.className = "business-notice-strip";
-    strip.setAttribute("aria-label", "业务提醒");
+    const dock = document.createElement("section");
+    dock.className = "business-notice-dock";
+    dock.setAttribute("aria-label", "业务提醒");
     const idle = document.createElement("div");
-    idle.className = "notice-strip-idle";
+    idle.className = "notice-dock-idle";
     const emptyText = document.createElement("span");
     emptyText.textContent = "暂无业务提醒";
     idle.append(emptyText);
@@ -228,12 +228,12 @@
     if (pending) idle.append(pending);
 
     const content = document.createElement("div");
-    content.className = "notice-strip-content";
+    content.className = "notice-dock-content";
     content.append(idle, mountPopups());
 
     const play = document.createElement("button");
     play.type = "button";
-    play.className = "notice-strip-play";
+    play.className = "notice-dock-play";
     const ids = channels.side === "Trader" ? [1, 9, 22, 26, 30, 3] : [1, 25, 26, 3, 24, 27];
     const samples = ids.map(id => rows.find(item => item.id === id)).filter(Boolean);
     const levels = {24: "Error", 26: "Warning", 27: "Warning", 30: "Warning"};
@@ -284,9 +284,22 @@
     }
     updatePlaybackState();
     window.addEventListener("notice-settings-changed", updatePlaybackState);
-    strip.append(content, play);
-    shell.classList.add("has-notice-strip");
-    shell.insertBefore(strip, shell.querySelector(".workspace"));
+    const controls = document.createElement("div");
+    controls.className = "notice-dock-controls";
+    controls.append(play, popupCounter);
+    dock.append(controls, content);
+    shell.classList.add("has-notice-dock");
+    shell.append(dock);
+
+    function updateCapacity() {
+      const style = getComputedStyle(dock);
+      const width = parseFloat(style.getPropertyValue("--notice-card-width"));
+      const gap = parseFloat(style.getPropertyValue("--notice-card-gap"));
+      dockCapacity = Math.max(1, Math.floor((content.clientWidth + gap) / (width + gap)));
+      applyPopupSettings(channels.settings()?.dialogs);
+    }
+    updateCapacity();
+    new ResizeObserver(updateCapacity).observe(content);
   }
 
   let lastMessageId = 0;
@@ -304,6 +317,7 @@
     Warning: ["warning", "!"],
     Info: ["info", "i"],
   };
+  let dockCapacity = Infinity;
   let popupLimit = defaultPopupLimit;
   let popupsEnabled = true;
   let popupCards, popupCounter;
@@ -319,7 +333,7 @@
   }
 
   function applyPopupSettings(dialogs) {
-    popupLimit = stripPreview ? 1 : popupDisplayLimit(dialogs);
+    popupLimit = Math.min(popupDisplayLimit(dialogs), dockCapacity);
     popupsEnabled = dialogs?.enabled !== false;
     if (!popupCards) return;
     if (popupsEnabled) {
@@ -383,7 +397,7 @@
     const message = document.createElement("div");
     message.textContent = item.rejectReason ? `拒绝原因：${item.rejectReason}` : item.summary;
     detail.append(message);
-    if (stripPreview && item.category) {
+    if (dockPreview && item.category) {
       const category = document.createElement("span");
       category.className = "business-notice-category";
       category.textContent = item.category;
