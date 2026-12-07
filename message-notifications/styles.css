@@ -418,7 +418,11 @@ body:has(.notification-popover:not([hidden]), .notice-window:not([hidden])) .not
   padding: 0 8px 0 12px;
   justify-content: space-between;
   border-bottom: 1px solid #e4eaf1;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
+.paged-notice-head:active { cursor: grabbing; }
 .paged-notice-head button,
 .paged-notice-footer button {
   display: grid;
@@ -449,7 +453,16 @@ body:has(.notification-popover:not([hidden]), .notice-window:not([hidden])) .not
 .paged-notice-action { display: inline-block; margin-top: 3px; color: #195d9f; font-size: 12px; }
 .paged-notice-action[hidden] { display: none; }
 .paged-notice-footer { height: 36px; gap: 6px; padding: 0 9px; border-top: 1px solid #e4eaf1; }
-.paged-notice-footer span { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
-.paged-notice-footer button:not([data-latest]) { font-size: 19px; line-height: 1; }
+.paged-notice-footer [data-position] { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+.paged-notice-footer button:is([data-previous], [data-next]) { font-size: 19px; line-height: 1; }
 .paged-notice-footer button[data-latest] { margin-left: auto; color: #195d9f; font-size: 12px; }
+.paged-notice-footer button[data-ignore] {
+  display: flex;
+  gap: 4px;
+  padding: 0 7px;
+  border-color: #d1dbe6;
+  background: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .paged-notice :is(button,a):focus-visible { outline: 2px solid #1768ba; outline-offset: 1px; }
