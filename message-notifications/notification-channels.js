@@ -1,4 +1,5 @@
 (() => {
+  const stripPreview = new URLSearchParams(location.search).get("preview") === "notice-strip";
   const key = side => "oms.notice.settings." + side;
   const load = side => {
     try { return JSON.parse(localStorage.getItem(key(side))); }
@@ -184,6 +185,7 @@
   };
 
   function bindSamples(channels, rows, refresh, actionForMessage) {
+    if (stripPreview) mountNoticeStrip(channels, rows, refresh, actionForMessage);
     if (new URLSearchParams(location.search).get("preview") === "popups") {
       const ids = channels.side === "Custom" ? [1, 3, 25, 1] : [1, 9, 22, 3];
       ids.forEach((id, index) => {
@@ -209,6 +211,82 @@
       });
       refresh();
     });
+  }
+
+
+  function mountNoticeStrip(channels, rows, refresh, actionForMessage) {
+    const shell = document.querySelector(".app-shell, .desktop-shell");
+    const strip = document.createElement("section");
+    strip.className = "business-notice-strip";
+    strip.setAttribute("aria-label", "业务提醒");
+    const idle = document.createElement("div");
+    idle.className = "notice-strip-idle";
+    const emptyText = document.createElement("span");
+    emptyText.textContent = "暂无业务提醒";
+    idle.append(emptyText);
+    const pending = document.getElementById("pendingTaskReminder");
+    if (pending) idle.append(pending);
+
+    const content = document.createElement("div");
+    content.className = "notice-strip-content";
+    content.append(idle, mountPopups());
+
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "notice-strip-play";
+    const ids = channels.side === "Trader" ? [1, 9, 22, 26, 30, 3] : [1, 25, 26, 3, 24, 27];
+    const samples = ids.map(id => rows.find(item => item.id === id)).filter(Boolean);
+    const levels = {24: "Error", 26: "Warning", 27: "Warning", 30: "Warning"};
+    let nextSample = 0;
+    let playbackTimer;
+
+    function stop() {
+      clearTimeout(playbackTimer);
+      playbackTimer = undefined;
+      play.textContent = "自动播放";
+    }
+
+    function sendSample() {
+      const sample = samples[nextSample++];
+      const now = new Date();
+      const level = levels[sample.id] ?? popupExamples[sample.id]?.level;
+      const item = {
+        ...sample,
+        id: nextMessageId(),
+        unread: true,
+        level: level.toLowerCase(),
+        date: now.toLocaleDateString("sv-SE"),
+        time: now.toLocaleTimeString("zh-CN", {hour:"2-digit", minute:"2-digit"}),
+      };
+      if (channels.allowsMessage(item.noticeKey)) {
+        rows.unshift(item);
+        refresh();
+      }
+      showPopup(item, {level, action: actionForMessage?.(item)});
+      if (nextSample < samples.length) playbackTimer = setTimeout(sendSample, 420);
+      else stop();
+    }
+
+    stop();
+    play.addEventListener("click", () => {
+      if (playbackTimer !== undefined) {
+        stop();
+        return;
+      }
+      nextSample = 0;
+      play.textContent = "停止播放";
+      sendSample();
+    });
+    function updatePlaybackState() {
+      if (!popupsEnabled) stop();
+      play.disabled = !popupsEnabled || !samples.length;
+      play.title = popupsEnabled ? "连续播放示例提醒" : "请先在系统设置开启弹框总开关";
+    }
+    updatePlaybackState();
+    window.addEventListener("notice-settings-changed", updatePlaybackState);
+    strip.append(content, play);
+    shell.classList.add("has-notice-strip");
+    shell.insertBefore(strip, shell.querySelector(".workspace"));
   }
 
   let lastMessageId = 0;
@@ -241,7 +319,7 @@
   }
 
   function applyPopupSettings(dialogs) {
-    popupLimit = popupDisplayLimit(dialogs);
+    popupLimit = stripPreview ? 1 : popupDisplayLimit(dialogs);
     popupsEnabled = dialogs?.enabled !== false;
     if (!popupCards) return;
     if (popupsEnabled) {
@@ -266,19 +344,21 @@
     popupCounter.textContent = popupQueue.length ? `还有 ${popupQueue.length} 条提醒` : "";
   }
 
+  function mountPopups() {
+    const stack = document.createElement("div");
+    stack.className = "business-notice-stack";
+    popupCards = document.createElement("div");
+    popupCards.className = "business-notice-cards";
+    popupCounter = document.createElement("div");
+    popupCounter.className = "business-notice-counter";
+    popupCounter.setAttribute("role", "status");
+    stack.append(popupCards, popupCounter);
+    return stack;
+  }
+
   function showPopup(item, {level, action, autoDismiss = true} = {}) {
     if (!popupsEnabled || !Object.hasOwn(popupThemes, level)) return;
-    if (!popupCards) {
-      const stack = document.createElement("div");
-      stack.className = "business-notice-stack";
-      popupCards = document.createElement("div");
-      popupCards.className = "business-notice-cards";
-      popupCounter = document.createElement("div");
-      popupCounter.className = "business-notice-counter";
-      popupCounter.setAttribute("role", "status");
-      stack.append(popupCards, popupCounter);
-      document.querySelector(".notice-corner").append(stack);
-    }
+    if (!popupCards) document.querySelector(".notice-corner").append(mountPopups());
 
     const [tone, symbol] = popupThemes[level];
     const card = document.createElement("aside");
@@ -303,6 +383,13 @@
     const message = document.createElement("div");
     message.textContent = item.rejectReason ? `拒绝原因：${item.rejectReason}` : item.summary;
     detail.append(message);
+    if (stripPreview && item.category) {
+      const category = document.createElement("span");
+      category.className = "business-notice-category";
+      category.textContent = item.category;
+      copy.append(category);
+      message.title = message.textContent;
+    }
     copy.append(heading, detail);
 
     let timer;

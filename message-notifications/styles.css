@@ -358,3 +358,122 @@ body:has(.notification-popover:not([hidden]), .notice-window:not([hidden])) .not
 .user-label:is(button) { background:none; border:0; cursor:pointer; }
 
 .nav-item[hidden],.login-preview[hidden] { display:none; }
+
+.has-notice-strip {
+  --notice-strip-height: 44px;
+  --notice-strip-top: var(--titlebar-height, var(--titlebar));
+}
+.has-notice-strip .workspace { top: calc(var(--notice-strip-top) + var(--notice-strip-height)); }
+.business-notice-strip {
+  position: absolute;
+  inset: var(--notice-strip-top) 10px auto calc(var(--sidebar-width, var(--sidebar)) + 10px);
+  height: var(--notice-strip-height);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+.notice-strip-content { flex: 1; min-width: 0; }
+.notice-strip-idle {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid #e0e5eb;
+  border-radius: 4px;
+  background: #fff;
+  color: #657180;
+  font-size: 12px;
+}
+.notice-strip-content:has(.business-notice-cards:not(:empty)) .notice-strip-idle,
+.notice-strip-content:has(.business-notice-cards:empty) .business-notice-stack,
+.notice-strip-idle:has(.pending-task-reminder.show) > span { display: none; }
+.notice-strip-idle .pending-task-reminder { width: 100%; }
+.notice-strip-idle .pending-task-card {
+  min-height: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.notice-strip-idle .pending-task-copy { display: flex; align-items: center; gap: 10px; }
+.notice-strip-idle .pending-task-title { white-space: nowrap; }
+.notice-strip-play {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #a6c8f0;
+  border-radius: 4px;
+  background: #fff;
+  color: #195a9f;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.notice-strip-play:hover { background: #eef6ff; }
+.notice-strip-play:disabled { opacity: .55; cursor: default; }
+.business-notice-strip .business-notice-stack {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.business-notice-strip .business-notice-cards { flex: 1; min-width: 0; padding: 0; overflow: visible; }
+.business-notice-strip .business-notice-popup {
+  --notice-accent: #235eaa;
+  --notice-tint: #edf5ff;
+  min-height: 0;
+  height: 34px;
+  grid-template-columns: 17px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 5px 0 8px;
+  border: 1px solid #0001;
+  border-inline-start: 3px solid var(--notice-accent);
+  border-radius: 4px;
+  background: var(--notice-tint);
+  color: #273442;
+  box-shadow: none;
+  font-size: 12px;
+}
+.business-notice-strip .business-notice-popup[data-tone="error"] { --notice-accent: #b82936; --notice-tint: #fff0f1; }
+.business-notice-strip .business-notice-popup[data-tone="warning"] { --notice-accent: #9c500c; --notice-tint: #fff4e5; }
+.business-notice-strip .business-notice-icon {
+  width: 17px;
+  height: 17px;
+  border-width: 1px;
+  color: var(--notice-accent);
+  font-size: 12px;
+}
+.business-notice-strip .business-notice-copy { display: flex; align-items: center; gap: 9px; }
+.business-notice-strip .business-notice-copy strong { flex: none; margin: 0; }
+.business-notice-category {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #fff;
+  color: var(--notice-accent);
+  font-weight: 600;
+}
+.business-notice-strip .business-notice-details {
+  display: flex;
+  min-width: 0;
+  max-height: none;
+  gap: 9px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.business-notice-strip .business-notice-details div:first-child:not(:only-child) { flex: none; }
+.business-notice-strip .business-notice-details div:last-child { overflow: hidden; text-overflow: ellipsis; }
+.business-notice-strip .business-notice-link { flex: none; margin: 0; color: #195d9f; }
+.business-notice-strip .business-notice-close { margin: 0; }
+.business-notice-strip .business-notice-counter {
+  flex: none;
+  align-self: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  white-space: nowrap;
+}
+.business-notice-strip :is(button, a):focus-visible { outline: 2px solid #1768ba; outline-offset: 1px; }
+.desktop-shell.has-notice-strip .workspace:not(.cf-shell) { grid-template-rows: 452px minmax(0, 1fr); }
