@@ -185,7 +185,7 @@
   };
 
   function bindSamples(channels, rows, refresh, actionForMessage) {
-    if (["top-right", "notice-strip"].includes(preview)) mountPlayback(channels, rows, refresh, actionForMessage);
+    if (["top-right", "notice-strip", "paged"].includes(preview)) mountPlayback(channels, rows, refresh, actionForMessage);
     if (preview === "popups") {
       const ids = channels.side === "Custom" ? [1, 3, 25, 1] : [1, 9, 22, 3];
       ids.forEach((id, index) => {
@@ -247,9 +247,9 @@
         rows.unshift(item);
         refresh();
       }
-      if (sample === watchlist) showLocalPopup(sample, 2300);
+      if (sample === watchlist) showLocalPopup(item, 2300);
       else showPopup(item, {level, action: actionForMessage?.(item)});
-      if (nextSample < samples.length) playbackTimer = setTimeout(sendSample, 420);
+      if (nextSample < samples.length) playbackTimer = setTimeout(sendSample, preview === "paged" ? 850 : 420);
       else stop();
     }
 
@@ -307,6 +307,15 @@
   function applyPopupSettings(dialogs) {
     popupLimit = Math.min(popupDisplayLimit(dialogs), defaultPopupLimit);
     popupsEnabled = dialogs?.enabled !== false;
+    if (noticeWindow && !popupsEnabled) {
+      const selected = pagedNotices[noticeIndex];
+      const local = pagedNotices.filter(entry => entry.local);
+      pagedNotices.splice(0, pagedNotices.length, ...local);
+      noticeIndex = Math.max(local.length - 1, 0);
+      if (selected?.local) noticeIndex = local.indexOf(selected);
+      if (local.length) renderPagedNotice();
+      else noticeWindow.hidden = true;
+    }
     if (!popupCards) return;
     if (popupsEnabled) {
       const excess = visiblePopups.splice(popupLimit);
@@ -357,12 +366,94 @@
     return stack;
   }
 
+
+  const pagedNotices = [];
+  let noticeIndex = 0;
+  let noticeWindow;
+
+  function addPagedNotice(item, level, action, local) {
+    if (!noticeWindow) {
+      noticeWindow = document.createElement("section");
+      noticeWindow.className = "paged-notice";
+      noticeWindow.setAttribute("aria-label", "交易通知");
+      noticeWindow.innerHTML = `
+        <header class="paged-notice-head">
+          <strong>交易通知</strong>
+          <button type="button" data-close aria-label="关闭交易通知">×</button>
+        </header>
+        <div class="paged-notice-content" aria-live="polite">
+          <div class="paged-notice-meta"><span data-category></span><time></time></div>
+          <strong class="paged-notice-title"></strong>
+          <div class="paged-notice-detail"></div>
+          <a class="paged-notice-action" hidden>前往处理</a>
+        </div>
+        <footer class="paged-notice-footer" aria-label="通知翻页">
+          <button type="button" data-previous aria-label="上一条">‹</button>
+          <span data-position></span>
+          <button type="button" data-next aria-label="下一条">›</button>
+          <button type="button" data-latest>查看最新</button>
+        </footer>`;
+      noticeWindow.querySelector("[data-close]").addEventListener("click", () => {
+        noticeWindow.hidden = true;
+      });
+      noticeWindow.querySelector("[data-previous]").addEventListener("click", () => {
+        noticeIndex -= 1;
+        renderPagedNotice();
+      });
+      noticeWindow.querySelector("[data-next]").addEventListener("click", () => {
+        noticeIndex += 1;
+        renderPagedNotice();
+      });
+      noticeWindow.querySelector("[data-latest]").addEventListener("click", () => {
+        noticeIndex = pagedNotices.length - 1;
+        renderPagedNotice();
+      });
+      noticeWindow.querySelector(".paged-notice-action").addEventListener("click", event => {
+        event.preventDefault();
+        noticeWindow.hidden = true;
+        pagedNotices[noticeIndex].action?.onClick();
+      });
+      document.querySelector(".notice-corner").append(noticeWindow);
+    }
+
+    const followingLatest = noticeWindow.hidden || noticeIndex >= pagedNotices.length - 1;
+    const time = item.time || new Date().toLocaleTimeString("zh-CN", {hour12: false});
+    pagedNotices.push({item, time, tone: popupThemes[level][0], action, local});
+    if (followingLatest) noticeIndex = pagedNotices.length - 1;
+    renderPagedNotice();
+    noticeWindow.hidden = false;
+  }
+
+  function renderPagedNotice() {
+    const {item, time, tone, action} = pagedNotices[noticeIndex];
+    noticeWindow.dataset.tone = tone;
+    noticeWindow.querySelector("[data-category]").textContent = item.category || "操作提示";
+    noticeWindow.querySelector("time").textContent = time;
+    noticeWindow.querySelector(".paged-notice-title").textContent = item.title;
+    const detail = noticeWindow.querySelector(".paged-notice-detail");
+    const message = item.rejectReason ? `拒绝原因：${item.rejectReason}` : item.summary;
+    detail.textContent = item.order ? `委托编号：${item.order}\n${message}` : message;
+    detail.scrollTop = 0;
+    const link = noticeWindow.querySelector(".paged-notice-action");
+    link.hidden = !action;
+    if (action) link.href = action.href;
+    const atLatest = noticeIndex === pagedNotices.length - 1;
+    noticeWindow.querySelector("[data-position]").textContent = `${noticeIndex + 1} / ${pagedNotices.length}`;
+    noticeWindow.querySelector("[data-previous]").disabled = noticeIndex === 0;
+    noticeWindow.querySelector("[data-next]").disabled = atLatest;
+    noticeWindow.querySelector("[data-latest]").disabled = atLatest;
+  }
+
   function showLocalPopup(item, lifetime) {
     showPopup(item, {level: "Info", local: true, lifetime});
   }
 
   function showPopup(item, {level, action, local = false, lifetime = popupLifetime} = {}) {
     if ((!local && !popupsEnabled) || !Object.hasOwn(popupThemes, level)) return;
+    if (preview === "paged") {
+      addPagedNotice(item, level, action, local);
+      return;
+    }
     if (!popupCards) document.querySelector(".notice-corner").append(mountPopups());
 
     const [tone, symbol] = popupThemes[level];
