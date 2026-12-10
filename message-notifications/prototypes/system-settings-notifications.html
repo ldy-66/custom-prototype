@@ -9,7 +9,6 @@
   .embedded .topbar,.embedded .page-head,.embedded .layout > .notice{display:none}.embedded .layout{margin:0;padding:8px;max-width:none}.embedded .settings-shell{height:calc(100vh - 68px);min-height:0;grid-template-rows:minmax(0,1fr)}.embedded .main,.embedded .scroll{min-height:0}.embedded .scroll{max-height:none}.embedded .footbar{flex-shrink:0}@media(max-width:850px){.embedded .settings-shell{grid-template-rows:auto minmax(0,1fr)}}
   .sound-entry{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:4px 8px;border:1px solid #e0e6ed;border-radius:6px;background:#f8fafc}.sound-entry .sound-chip{overflow-wrap:anywhere}.sound-entry button{flex:none;border:0;background:none;padding:4px;color:#1759ad;cursor:pointer;font-size:12px}.sound-entry button[data-sound-delete],.sound-editor .danger{color:#a12d36}.sound-editor{width:min(420px,calc(100% - 32px));box-sizing:border-box;border:1px solid #d5dee8;border-radius:8px;padding:20px;color:#202b3a;box-shadow:0 12px 34px #17253833}.sound-editor::backdrop{background:#17253838}.sound-editor h2{font-size:16px;margin:0 0 12px}.sound-editor p{font-size:13px;line-height:1.6;overflow-wrap:anywhere}.sound-editor input{box-sizing:border-box;width:100%;padding:8px;border:1px solid #bfcbd8;border-radius:4px}.sound-editor-error{color:#a12d36}.sound-editor-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
     .notification-setting-group{margin:0;padding:7px 14px;background:#fafbfd;color:#46576b;font-size:12px;font-weight:600;border-bottom:1px solid #e8edf4}
-  .popup-count{width:78px;min-width:0}
   </style>
 </head>
 <body data-side="Custom">
@@ -37,12 +36,12 @@
     </form>
   </dialog>
   <div class="toast" id="toast" role="status"></div>
-  <script src="../notification-channels.js?v=5"></script>
+  <script src="../notification-channels.js?v=11"></script>
   <script>
     const side=document.body.dataset.side;
     const sections=[{id:"page",name:"页面设置"},{id:"notification",name:"消息通知"},{id:"dialogs",name:"弹框设置"},{id:"sounds",name:"声音设置"}];
     const dialogEvents=NoticeChannels.dialogEvents;
-    const defaultSettings={page:{queryAllOnLogin:false,copyByCell:true},notification:{enabled:true},dialogs:{enabled:true,MaxNotificationCount:NoticeChannels.popupDisplayLimit(),items:{}},sounds:{enabled:true,items:{orderSuccess:{enabled:true,file:"默认提示音"},orderExecution:{enabled:true,file:"清脆提示音"},cancelSuccess:{enabled:false,file:"柔和提示音"}}}};
+    const defaultSettings={page:{queryAllOnLogin:false,copyByCell:true},notification:{enabled:true},dialogs:{enabled:true,items:{}},sounds:{enabled:true,items:{orderSuccess:{enabled:true,file:"默认提示音"},orderExecution:{enabled:true,file:"清脆提示音"},cancelSuccess:{enabled:false,file:"柔和提示音"}}}};
     dialogEvents[side].forEach((_,i)=>defaultSettings.dialogs.items[`event${i}`]=i<2 || dialogEvents[side][i]==="触发风控线");
     defaultSettings.notification = NoticeChannels.withMessageDefaults(defaultSettings, side).notification;
     const clone=value=>JSON.parse(JSON.stringify(value));let saved=NoticeChannels.withMessageDefaults(NoticeChannels.load(side)?.settings || clone(defaultSettings), side);let draft=clone(saved);let section="page";let primary="settings";let uploaded=NoticeChannels.load(side)?.files || [];let toastTimer;
@@ -123,13 +122,8 @@
       return group("消息通知", toggleRow("消息通知总开关", "notification.enabled")) + sections.join("");
     }
     function renderDialogs() {
-      const count = `<div class="setting-row"><label class="setting-name" for="popupCount">同时显示条数</label><div class="control"><input id="popupCount" class="select popup-count" type="number" min="1" step="1" required value="${NoticeChannels.popupDisplayLimit(draft.dialogs)}" ${draft.dialogs.enabled?"":"disabled"}><span>条</span></div><div></div></div>`;
-      const total = group("弹框设置", toggleRow("弹框总开关", "dialogs.enabled") + count);
+      const total = group("弹框设置", toggleRow("弹框总开关", "dialogs.enabled"));
       const panels = NoticeChannels.popupGroups[side].map(([title, names]) => group(title, names.map(name => {
-        const fixed = side === "Trader" && ["手工单成交价格校验","待审批订单"].includes(name);
-        if (fixed) {
-          return `<div class="setting-row"><div class="setting-name">${name}</div><div>沿用原提示</div><div></div></div>`;
-        }
         const index = dialogEvents[side].indexOf(name);
         return toggleRow(name, "dialogs.items.event" + index, "", !draft.dialogs.enabled);
       }).join("")));
@@ -155,10 +149,6 @@
       const body=document.querySelector("#settingsBody");
       body.innerHTML=section==="page"?renderPage():section==="notification"?renderNotifications():section==="dialogs"?renderDialogs():renderSounds();
       body.querySelectorAll("[data-setting]").forEach(input=>input.addEventListener("change",()=>{set(input.dataset.setting,input.checked);renderBody();}));
-      const count = body.querySelector("#popupCount");
-      count?.addEventListener("input",()=>{
-        if (count.validity.valid && Number.isSafeInteger(count.valueAsNumber)) draft.dialogs.MaxNotificationCount = count.valueAsNumber;
-      });
       body.querySelectorAll("[data-sound-file]").forEach(select=>select.addEventListener("change",()=>{draft.sounds.items[select.dataset.soundFile].file=select.value;renderBody();}));
       body.querySelectorAll("[data-event-preview]").forEach(btn=>btn.addEventListener("click",()=>playSound(draft.sounds.items[btn.dataset.eventPreview].file)));
       body.querySelectorAll("[data-sound-rename]").forEach(btn=>btn.addEventListener("click",()=>openSoundEditor(Number(btn.dataset.soundRename),false)));
@@ -194,8 +184,7 @@
     let savedFiles=clone(uploaded);
     document.querySelector("#cancelSettings").addEventListener("click",()=>{draft=clone(saved);uploaded=clone(savedFiles);renderBody();toast("已放弃未保存修改");});
     document.querySelector("#saveSettings").addEventListener("click",()=>{
-      const count = document.querySelector("#popupCount");
-      if (count && (!count.reportValidity() || (count.value && !Number.isSafeInteger(count.valueAsNumber)))) return;const payload={settings:clone(draft),files:clone(uploaded)};
+      const payload={settings:clone(draft),files:clone(uploaded)};
       const commit=()=>{saved=payload.settings;savedFiles=payload.files;toast("设置已保存");};
       if (!embedded) {
         try { NoticeChannels.save(side,payload); commit(); } catch { toast("保存失败，请重试"); }

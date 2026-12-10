@@ -72,8 +72,7 @@
 
   const popupGroups = {
     Trader: [["母单",["HT订单确认","HT改单确认"]],["子单",["手工单确认撤单"]],
-      ["订单结果",["未完全委托","撤单失败"]],["手工成交校验",["手工单成交价格校验"]],
-      ["审批",["待审批订单"]],["风控",["触发风控线"]]],
+      ["订单结果",["未完全委托","撤单失败"]],["风控",["触发风控线"]]],
     Custom: [["委托结果",["单笔成交","未完全委托","撤单失败"]]],
   };
 
@@ -116,7 +115,7 @@
         frame = document.createElement("iframe");
         frame.title = "系统设置";
         const lending = lendingEnabled(side) ? "on" : "off";
-        frame.src = "prototypes/system-settings-notifications.html?embedded&v=5&lending=" + lending;
+        frame.src = "prototypes/system-settings-notifications.html?embedded&v=6&lending=" + lending;
         frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:9";
         frame.addEventListener("load", () => {
           frame.contentWindow.postMessage({type: "notice-settings-load", payload: current}, location.origin);
@@ -280,7 +279,7 @@
     return lastMessageId;
   }
 
-  const defaultPopupLimit = 3;
+  const popupLimit = 3;
   const popupLifetime = 5000;
   const popupQueue = [];
   const visiblePopups = [];
@@ -291,14 +290,8 @@
   };
   const noticePanels = ".notification-popover:not([hidden]), .notice-window:not([hidden])";
   let noticePanelOpen = false;
-  let popupLimit = defaultPopupLimit;
   let popupsEnabled = true;
   let popupCards, popupCounter;
-
-  function popupDisplayLimit(dialogs) {
-    const count = dialogs?.MaxNotificationCount;
-    return Number.isSafeInteger(count) && count > 0 ? count : defaultPopupLimit;
-  }
 
   function removePopup(entry) {
     entry.pauseTimer();
@@ -306,15 +299,10 @@
   }
 
   function applyPopupSettings(dialogs) {
-    popupLimit = Math.min(popupDisplayLimit(dialogs), defaultPopupLimit);
     popupsEnabled = dialogs?.enabled !== false;
     if (noticeWindow && !popupsEnabled) closePagedNotices();
     if (!popupCards) return;
-    if (popupsEnabled) {
-      const excess = visiblePopups.splice(popupLimit);
-      excess.forEach(removePopup);
-      popupQueue.unshift(...excess);
-    } else {
+    if (!popupsEnabled) {
       for (const entry of visiblePopups.filter(entry => !entry.local)) {
         visiblePopups.splice(visiblePopups.indexOf(entry), 1);
         removePopup(entry);
@@ -589,5 +577,5 @@
     showWaitingPopups();
   }
 
-  window.NoticeChannels = {connect, load, save, bindSamples, showPopup, showLocalPopup, withMessageDefaults, messageGroups, messageTypes, nextMessageId, popupGroups, dialogEvents, popupDisplayLimit};
+  window.NoticeChannels = {connect, load, save, bindSamples, showPopup, showLocalPopup, withMessageDefaults, messageGroups, messageTypes, nextMessageId, popupGroups, dialogEvents};
 })();
